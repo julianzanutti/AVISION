@@ -1,0 +1,756 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VisionAura | VJ Console</title>
+    
+    <!-- P5.js Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/addons/p5.sound.min.js"></script>
+
+    <style>
+        :root {
+            /* Cyberpunk / Deep Space Palette */
+            --bg-gradient: linear-gradient(135deg, #090910 0%, #1a1a2e 50%, #16213e 100%);
+            
+            /* Glassmorphism Panels */
+            --panel-bg: rgba(20, 20, 30, 0.65);
+            --panel-border: 1px solid rgba(255, 255, 255, 0.1);
+            --panel-blur: blur(12px);
+            
+            --header-bg: rgba(10, 10, 15, 0.85);
+            
+            /* Accents */
+            --accent: #00f3ff; /* Cyan Neon */
+            --accent-glow: 0 0 8px rgba(0, 243, 255, 0.6);
+            --accent-dim: rgba(0, 243, 255, 0.15);
+            
+            --text-main: #e0e0e0;
+            --text-muted: #889;
+            
+            --danger: #ff2a6d;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background: var(--bg-gradient);
+            color: var(--text-main);
+            font-family: 'Segoe UI', 'Roboto', sans-serif; /* Clean, modern font */
+            font-size: 12px;
+            height: 100vh;
+            overflow: hidden;
+            display: grid;
+            grid-template-rows: 45px 1fr 190px; /* Slightly taller footer for controls */
+            grid-template-columns: 1fr;
+        }
+
+        /* --- HEADER --- */
+        #app-header {
+            background: var(--header-bg);
+            backdrop-filter: var(--panel-blur);
+            border-bottom: var(--panel-border);
+            display: flex;
+            align-items: center;
+            padding: 0 20px;
+            justify-content: space-between;
+            grid-row: 1;
+            z-index: 100;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+        }
+
+        .brand {
+            font-weight: 800;
+            letter-spacing: 2px;
+            color: #fff;
+            text-transform: uppercase;
+            margin-right: 30px;
+            text-shadow: 0 0 10px rgba(255,255,255,0.3);
+            background: linear-gradient(90deg, #fff, var(--accent));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .transport-bar {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            flex: 1;
+        }
+
+        .global-actions {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+        }
+
+        /* --- MAIN WORKSPACE --- */
+        #workspace {
+            display: grid;
+            grid-template-columns: 280px 1fr 280px;
+            grid-row: 2;
+            overflow: hidden;
+        }
+
+        .sidebar {
+            background: var(--panel-bg);
+            backdrop-filter: var(--panel-blur);
+            border-right: var(--panel-border);
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+        }
+        .sidebar.right {
+            border-right: none;
+            border-left: var(--panel-border);
+        }
+
+        /* Scrollbars Styling */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(0,0,0,0.3); }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+
+        /* --- VIEWPORT (CANVAS) --- */
+        #viewport {
+            background: rgba(0,0,0,0.5);
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            box-shadow: inset 0 0 50px rgba(0,0,0,0.8);
+        }
+
+        #canvas-container {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* --- BOTTOM DECK (LAYERS) --- */
+        #layer-deck {
+            grid-row: 3;
+            background: var(--panel-bg);
+            backdrop-filter: var(--panel-blur);
+            border-top: var(--panel-border);
+            display: flex;
+            overflow-x: auto;
+            padding: 8px;
+            gap: 8px;
+        }
+
+        .deck-column {
+            flex: 1;
+            min-width: 210px;
+            background: rgba(0, 0, 0, 0.3);
+            border: var(--panel-border);
+            border-radius: 6px;
+            display: flex;
+            flex-direction: column;
+            padding: 8px;
+            transition: border-color 0.3s;
+        }
+        
+        .deck-column:hover {
+            border-color: rgba(255, 255, 255, 0.3);
+        }
+        
+        .deck-column.wide {
+            min-width: 280px;
+            flex: 1.2;
+        }
+
+        .deck-header {
+            font-weight: 700;
+            font-size: 11px;
+            color: var(--accent);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            padding-bottom: 6px;
+            margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        /* --- UI COMPONENTS --- */
+        .panel-section {
+            border-bottom: var(--panel-border);
+            margin-bottom: 2px;
+        }
+
+        .section-title {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 8px 12px;
+            font-size: 10px;
+            font-weight: 700;
+            color: #bbb;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            cursor: default;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .section-content {
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        label {
+            display: block;
+            color: var(--text-muted);
+            margin-bottom: 5px;
+            font-size: 10px;
+            font-weight: 600;
+        }
+
+        /* Modern Buttons */
+        button {
+            background: linear-gradient(180deg, #333, #222);
+            border: 1px solid #444;
+            color: #ddd;
+            padding: 6px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 10px;
+            font-weight: 600;
+            transition: all 0.2s;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+        button:hover { 
+            background: linear-gradient(180deg, #444, #333); 
+            color: #fff; 
+            border-color: #666; 
+        }
+        button:active { background: #111; box-shadow: inset 0 2px 5px rgba(0,0,0,0.3); transform: translateY(1px); }
+        
+        button.active {
+            background: var(--accent-dim);
+            border-color: var(--accent);
+            color: var(--accent);
+            box-shadow: var(--accent-glow);
+            text-shadow: 0 0 5px var(--accent);
+        }
+        button:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
+
+        .btn-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(70px, 1fr));
+            gap: 6px;
+        }
+
+        .btn-reset {
+            padding: 2px 6px;
+            font-size: 9px;
+            background: transparent;
+            border: 1px solid rgba(255,255,255,0.2);
+            color: #aaa;
+            box-shadow: none;
+        }
+        .btn-reset:hover { border-color: #fff; color: #fff; }
+
+        /* Inputs */
+        input[type="text"], input[type="number"], select, textarea {
+            background: rgba(0,0,0,0.4);
+            border: 1px solid rgba(255,255,255,0.15);
+            color: #fff;
+            padding: 6px;
+            width: 100%;
+            font-family: 'Consolas', monospace;
+            font-size: 11px;
+            border-radius: 3px;
+            transition: border-color 0.2s;
+        }
+        input[type="text"]:focus, input[type="number"]:focus, select:focus, textarea:focus {
+            border-color: var(--accent);
+            outline: none;
+            box-shadow: 0 0 5px rgba(0, 243, 255, 0.2);
+        }
+
+        /* Custom Range Slider */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+            margin: 5px 0;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: rgba(255,255,255,0.1);
+            border-radius: 2px;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 14px;
+            width: 8px;
+            border-radius: 1px;
+            background: var(--accent);
+            cursor: pointer;
+            margin-top: -5px;
+            box-shadow: 0 0 8px var(--accent);
+            border: none;
+            transition: transform 0.1s;
+        }
+        input[type=range]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+            background: #fff;
+        }
+
+        /* Toggle Switch Row */
+        .param-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(255,255,255,0.03);
+            padding: 5px 8px;
+            border-radius: 4px;
+            margin-bottom: 4px;
+        }
+        
+        /* Checkboxes */
+        input[type="checkbox"] {
+            accent-color: var(--accent);
+            cursor: pointer;
+        }
+
+        /* Color Pickers */
+        .palette-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 6px;
+            padding: 4px;
+            background: rgba(0,0,0,0.2);
+            border-radius: 4px;
+        }
+        input[type="color"] {
+            width: 100%;
+            height: 24px;
+            padding: 0;
+            border: none;
+            background: none;
+            cursor: pointer;
+        }
+
+        /* Node Editor Overlay */
+        #node-editor {
+            position: absolute;
+            top: 50px;
+            left: 300px;
+            width: 500px;
+            height: 300px;
+            background: rgba(15, 16, 25, 0.95);
+            border: 1px solid #444;
+            border-top: 2px solid var(--accent);
+            display: none;
+            z-index: 200;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.9);
+            backdrop-filter: blur(20px);
+            border-radius: 6px;
+        }
+        
+        .node-header { background: rgba(255,255,255,0.05); padding: 8px; display: flex; justify-content: space-between; border-bottom: 1px solid #333; }
+        .node-canvas { position: relative; width: 100%; height: calc(100% - 35px); background-image: radial-gradient(#444 1px, transparent 1px); background-size: 20px 20px; }
+        .node { position: absolute; background: #1a1a1a; border: 1px solid #555; padding: 6px; width: 90px; text-align: center; font-size: 10px; border-radius: 4px; box-shadow: 0 4px 10px rgba(0,0,0,0.5); }
+        .node.active { border-color: var(--accent); box-shadow: 0 0 15px var(--accent-dim); }
+        .node-interactive { cursor: ew-resize; user-select: none; }
+        .node-gain-label { color: var(--accent); display: block; font-weight: bold; }
+        
+        /* Recording Button */
+        #btn-record { 
+            background: #300; border-color: #500; transition: all 0.3s; 
+        }
+        #btn-record.recording {
+            background: #f00;
+            box-shadow: 0 0 15px #f00;
+            border-color: #fff;
+            animation: recPulse 1s infinite;
+        }
+        @keyframes recPulse { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
+
+        /* Responsive Mobile */
+        @media (max-width: 900px) {
+            body {
+                grid-template-rows: 50px 1fr;
+                grid-template-columns: 1fr;
+                overflow-y: auto;
+                height: auto;
+            }
+            #workspace { display: flex; flex-direction: column; grid-row: auto; }
+            #viewport { height: 350px; order: -1; border-bottom: 1px solid #333; }
+            .sidebar { max-height: none; }
+            #layer-deck { flex-direction: column; grid-row: auto; }
+        }
+    </style>
+    <script type="importmap">
+    {
+      "imports": {
+        "@google/genai": "https://aistudiocdn.com/@google/genai@^1.30.0"
+      }
+    }
+    </script>
+</head>
+<body>
+
+    <!-- 1. HEADER -->
+    <header id="app-header">
+        <div class="brand">VisionAura</div>
+        
+        <div class="transport-bar">
+            <button id="btn-play" disabled title="Play Audio File">▶ MP3</button>
+            <button id="btn-mic" title="Enable Microphone">🎤 Mic</button>
+            <button id="btn-video" disabled title="Enable Video Input">🎬 Video</button>
+            
+            <div style="width: 1px; height: 20px; background: rgba(255,255,255,0.2); margin: 0 10px;"></div>
+            
+            <button id="btn-bpm" title="Manual BPM Mode">⏱ BPM</button>
+            <div id="bpm-controls" style="display: none; width: 60px;">
+                <input type="number" id="input-bpm" value="128">
+            </div>
+        </div>
+
+        <div class="global-actions">
+             <button id="btn-toggle-nodes">⚡ Nodes</button>
+             <div style="display: flex; align-items: center; gap: 8px; background: rgba(0,0,0,0.3); padding: 4px 10px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.1);">
+                <label style="margin:0; color:#f44; font-weight:bold;">REC</label>
+                <button id="btn-record" style="width: 14px; height: 14px; padding: 0; border-radius: 50%;"></button>
+                <span id="record-time" style="color: #fff; font-family: monospace; min-width: 40px; font-size: 10px;">00:00</span>
+             </div>
+             <div style="display: flex; align-items: center; gap: 5px; margin-left: 5px;">
+                 <label style="margin:0; font-size: 9px;">ALPHA</label>
+                 <input type="checkbox" id="chk-transparent">
+             </div>
+        </div>
+    </header>
+
+    <!-- 2. MAIN WORKSPACE -->
+    <div id="workspace">
+        
+        <!-- LEFT SIDEBAR: SOURCES & GENERATION -->
+        <aside class="sidebar">
+            <div class="panel-section">
+                <div class="section-title">Source Input</div>
+                <div class="section-content">
+                    <label>Select File (Audio/Video)</label>
+                    <input type="file" id="audio-input" accept="audio/*,video/*">
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <div class="section-title">Asset Library</div>
+                <div class="section-content">
+                    <label>Overlay Image</label>
+                    <input type="file" id="image-input" accept="image/*">
+                    
+                    <label>Image Filter</label>
+                    <select id="image-filter">
+                        <option value="none">None</option>
+                        <option value="GRAY">Grayscale</option>
+                        <option value="INVERT">Invert</option>
+                        <option value="THRESHOLD">Threshold</option>
+                        <option value="POSTERIZE">Posterize</option>
+                        <option value="BLUR">Blur</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <div class="section-title">AI Generator</div>
+                <div class="section-content">
+                    <label>Style Preset</label>
+                    <select id="ai-style-preset">
+                        <option value="">Custom</option>
+                        <option value="Geometric Triangles">Triangles</option>
+                        <option value="Crystal Prisms">Prisms</option>
+                        <option value="Psychedelic Patterns">Psychedelic</option>
+                        <option value="Neon Cyberpunk">Cyberpunk</option>
+                        <option value="Organic Liquid">Liquid</option>
+                    </select>
+                    
+                    <label>Prompt</label>
+                    <textarea id="ai-prompt" rows="3" placeholder="Describe the vibe..."></textarea>
+                    
+                    <div class="btn-grid">
+                        <button id="btn-random-prompt">Dice 🎲</button>
+                        <button id="btn-generate">Generate</button>
+                    </div>
+                    <div id="ai-status" style="height:2px; width:100%; background:transparent; transition:background 0.3s;"></div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- CENTER: VIEWPORT -->
+        <main id="viewport">
+            <div id="canvas-container"></div>
+            
+            <!-- Node Editor Floating Window -->
+            <div id="node-editor">
+                <div class="node-header">
+                    <span>Signal Flow</span>
+                    <span style="font-family: monospace; color: #888">FPS: <span id="fps-counter">60</span></span>
+                </div>
+                <div class="node-canvas">
+                    <svg id="node-cables"></svg>
+                    
+                    <div class="node" style="top: 40px; left: 20px;" id="node-audio">
+                        <div class="node-title">Audio</div>
+                        <div class="node-content">
+                            <canvas id="node-canvas-wave" width="80" height="20"></canvas>
+                        </div>
+                    </div>
+                    <div class="node" style="top: 40px; left: 140px;" id="node-fft">
+                        <div class="node-title">FFT</div>
+                        <div class="node-content">
+                            <canvas id="node-canvas-fft" width="80" height="20"></canvas>
+                        </div>
+                    </div>
+                    <div class="node node-interactive" style="top: 20px; left: 260px;" id="node-low">
+                        <div class="node-title">Low</div>
+                        <span id="val-low">0</span> <span id="gain-low" class="node-gain-label">x1.0</span>
+                    </div>
+                    <div class="node node-interactive" style="top: 80px; left: 260px;" id="node-mid">
+                        <div class="node-title">Mid</div>
+                        <span id="val-mid">0</span> <span id="gain-mid" class="node-gain-label">x1.0</span>
+                    </div>
+                    <div class="node node-interactive" style="top: 140px; left: 260px;" id="node-hi">
+                        <div class="node-title">Hi</div>
+                        <span id="val-hi">0</span> <span id="gain-hi" class="node-gain-label">x1.0</span>
+                    </div>
+                    <div class="node" style="top: 220px; left: 260px;" id="node-ai">
+                        <div class="node-title">AI Data</div>
+                        <div>JSON</div>
+                    </div>
+                    <div class="node node-interactive" style="top: 80px; left: 380px; height: 80px;" id="node-comp">
+                        <div class="node-title">Comp</div>
+                        <span style="margin-top:10px; display:block;">OUT</span>
+                        <span id="gain-comp" class="node-gain-label">x1.0</span>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- RIGHT SIDEBAR: GLOBAL & FX -->
+        <aside class="sidebar right">
+            <div class="panel-section">
+                <div class="section-title">
+                    Composition Params
+                    <button id="btn-reset-params" class="btn-reset">RESET</button>
+                </div>
+                <div class="section-content">
+                    <label>Audio Reactivity</label>
+                    <input type="range" id="slider-circle" min="50" max="400" value="150">
+                    
+                    <label>Global Speed</label>
+                    <input type="range" id="slider-speed" min="1" max="50" value="10">
+                    
+                    <label>Hue Cycle Speed</label>
+                    <input type="range" id="slider-hue-speed" min="0" max="10" value="0">
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <div class="section-title">Style & Palette</div>
+                <div class="section-content">
+                    <label>Theme Preset</label>
+                    <select id="color-theme">
+                        <option value="default">Default RGB</option>
+                        <option value="wave_ai">AI Wave Mode</option>
+                        <option value="inferno">Inferno</option>
+                        <option value="arctic">Arctic</option>
+                        <option value="cyberpunk">Cyberpunk</option>
+                        <option value="toxic">Toxic</option>
+                    </select>
+                    
+                    <label>Manual Colors</label>
+                    <div class="palette-row">
+                        <input type="color" id="col-primary" value="#ff0000">
+                        <input type="color" id="col-secondary" value="#00ff00">
+                        <input type="color" id="col-accent" value="#0000ff">
+                    </div>
+                    
+                    <div class="param-row">
+                        <label>Stroke</label>
+                        <input type="range" id="slider-stroke" min="1" max="15" value="2" style="width: 60px">
+                    </div>
+                    
+                    <div class="param-row">
+                        <label>Fill Shapes</label>
+                        <input type="checkbox" id="chk-fill">
+                    </div>
+                    
+                    <label>Blend Mode</label>
+                    <select id="select-blend">
+                        <option value="BLEND">Normal</option>
+                        <option value="ADD">Add (Glow)</option>
+                        <option value="DIFFERENCE">Difference</option>
+                        <option value="SCREEN">Screen</option>
+                        <option value="OVERLAY">Overlay</option>
+                        <option value="MULTIPLY">Multiply</option>
+                        <option value="HARD_LIGHT">Hard Light</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <div class="section-title">
+                    Post-Effects
+                    <button id="btn-reset-fx" class="btn-reset">RESET</button>
+                </div>
+                <div class="section-content">
+                    <div class="param-row">
+                        <label>Mirror (Kaleidoscope)</label>
+                        <input type="checkbox" id="chk-mirror">
+                    </div>
+                    <div class="param-row">
+                        <label>Digital Glitch</label>
+                        <input type="checkbox" id="chk-glitch">
+                    </div>
+                    <label>Feedback Trail (Trails)</label>
+                    <input type="range" id="slider-feedback" min="0" max="255" value="50">
+                </div>
+            </div>
+        </aside>
+    </div>
+
+    <!-- 3. BOTTOM DECK: LAYERS -->
+    <footer id="layer-deck">
+        <!-- Visual Layer -->
+        <div class="deck-column">
+            <div class="deck-header">
+                <span>Visual</span>
+                <div style="display:flex; gap:5px;">
+                    <button class="btn-reset btn-reset-layer" data-target="visual">R</button>
+                    <input type="checkbox" id="layer-visual-active" checked>
+                </div>
+            </div>
+            <div class="section-content">
+                <div class="param-row">
+                   <label>X</label> <input type="range" id="layer-visual-x" min="-800" max="800" value="0">
+                </div>
+                <div class="param-row">
+                   <label>Y</label> <input type="range" id="layer-visual-y" min="-600" max="600" value="0">
+                </div>
+                <div class="param-row">
+                   <label>Scale</label> <input type="range" id="layer-visual-scale" min="0.1" max="3.0" step="0.1" value="1.0">
+                </div>
+            </div>
+        </div>
+
+        <!-- Image Layer -->
+        <div class="deck-column">
+            <div class="deck-header">
+                <span>Img/Video</span>
+                <div style="display:flex; gap:5px;">
+                    <button class="btn-reset btn-reset-layer" data-target="image">R</button>
+                    <input type="checkbox" id="layer-image-active" checked>
+                </div>
+            </div>
+            <div class="section-content">
+                <div class="param-row">
+                   <label>X</label> <input type="range" id="layer-image-x" min="-800" max="800" value="0">
+                </div>
+                <div class="param-row">
+                   <label>Y</label> <input type="range" id="layer-image-y" min="-600" max="600" value="0">
+                </div>
+                <div class="param-row">
+                   <label>Scale</label> <input type="range" id="layer-image-scale" min="0.1" max="3.0" step="0.1" value="1.0">
+                </div>
+            </div>
+        </div>
+
+        <!-- Particles Layer - EXPANDED -->
+        <div class="deck-column wide">
+            <div class="deck-header">
+                <span>Particles</span>
+                <div style="display:flex; gap:5px;">
+                    <button class="btn-reset btn-reset-layer" data-target="particles">R</button>
+                    <input type="checkbox" id="layer-particles-active" checked>
+                </div>
+            </div>
+            <div class="section-content">
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 5px;">
+                    <select id="part-shape">
+                        <option value="circle">Circle</option>
+                        <option value="square">Square</option>
+                        <option value="cross">Cross</option>
+                        <option value="line">Line</option>
+                    </select>
+                    <select id="part-motion">
+                        <option value="float">Float</option>
+                        <option value="rain">Rain</option>
+                        <option value="snow">Snow</option>
+                        <option value="noise">Noise</option>
+                        <option value="zoom">Zoom</option>
+                        <option value="bounce">Bounce</option>
+                    </select>
+                </div>
+                <div class="param-row">
+                    <label>Col</label>
+                    <select id="part-color" style="width: 80px;">
+                        <option value="palette">Palette</option>
+                        <option value="white">White</option>
+                        <option value="random">Rainbow</option>
+                    </select>
+                </div>
+                 <div class="param-row">
+                    <label>Qty</label>
+                    <input type="range" id="part-count" min="10" max="300" value="80">
+                 </div>
+                 <div class="param-row">
+                    <label>Size</label>
+                    <input type="range" id="part-size" min="1" max="20" value="4">
+                 </div>
+                 <div class="param-row">
+                    <label>Life</label>
+                    <input type="range" id="part-life" min="50" max="500" value="255">
+                 </div>
+                <div class="param-row">
+                   <label>X</label> <input type="range" id="layer-particles-x" min="-800" max="800" value="0">
+                </div>
+                <div class="param-row">
+                   <label>Y</label> <input type="range" id="layer-particles-y" min="-600" max="600" value="0">
+                </div>
+            </div>
+        </div>
+
+        <!-- Wave Layer -->
+        <div class="deck-column">
+            <div class="deck-header">
+                <span>Waveform</span>
+                <div style="display:flex; gap:5px;">
+                    <button class="btn-reset btn-reset-layer" data-target="wave">R</button>
+                    <input type="checkbox" id="layer-wave-active" checked>
+                </div>
+            </div>
+            <div class="section-content">
+                <div class="param-row">
+                   <label>X</label> <input type="range" id="layer-wave-x" min="-800" max="800" value="0">
+                </div>
+                <div class="param-row">
+                   <label>Y</label> <input type="range" id="layer-wave-y" min="-600" max="600" value="0">
+                </div>
+                <div class="param-row">
+                   <label>Scale</label> <input type="range" id="layer-wave-scale" min="0.1" max="3.0" step="0.1" value="1.0">
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <script type="module" src="./index.tsx"></script>
+</body>
+</html>

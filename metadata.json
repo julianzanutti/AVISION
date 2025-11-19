@@ -1,0 +1,7 @@
+{
+  "description": "VisionAura - Audio Visualizer",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "name": "VisionAura"
+}
